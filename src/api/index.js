@@ -1,10 +1,14 @@
 import { supabase } from '../lib/supabase'
 import { todayStr, nowTime } from '../utils/helpers'
 
+// Every users column except password (the database no longer lets the browser read it)
+const USER_COLUMNS =
+  'id,name,role,username,dept,daily_wage,phone,join_date,active,created_at'
+
 export async function fetchAll() {
   const [users, punches, loans, loanPayments, advances, monthCloses, config] =
     await Promise.all([
-      supabase.from('users').select('*').order('id'),
+      supabase.from('users').select(USER_COLUMNS).order('id'),
       supabase.from('punches').select('*').order('date').order('session').limit(500000),
       supabase.from('loans').select('*').order('date'),
       supabase.from('loan_payments').select('*').order('created_at').limit(10000),
@@ -42,22 +46,15 @@ export async function fetchAll() {
 }
 
 export async function apiLogin(uid, pass) {
-  const { data, error } = await supabase
-    .from('users')
-    .select('*')
-    .eq('active', true)
+  // Password is checked inside the database; it is never sent to the browser.
+  const { data, error } = await supabase.rpc('login_user', {
+    p_id: uid,
+    p_password: pass,
+  })
 
   if (error) return { ok: false, err: error.message }
-
-  const user = data?.find(
-    (u) =>
-      (u.id.toUpperCase() === uid.toUpperCase() ||
-        u.username.toUpperCase() === uid.toUpperCase()) &&
-      u.password.toUpperCase() === pass.toUpperCase()
-  )
-
-  if (!user) return { ok: false, err: 'Invalid credentials' }
-  return { ok: true, user }
+  if (!data?.ok || !data.user) return { ok: false, err: 'Invalid credentials' }
+  return { ok: true, user: data.user }
 }
 
 export async function apiAddEmployee(name, dept, wage, phone, joinDate, password) {
